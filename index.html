@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>ลงทะเบียนอุปกรณ์ -> Firestore (Plain Password)</title>
+  <style>
+    body {font-family: system-ui, sans-serif; background:#0f1115; color:#e5e7eb; display:grid; place-items:center; min-height:100vh;}
+    .card{width:min(520px, 92vw); background:#111827; padding:24px; border-radius:16px; box-shadow:0 10px 30px rgba(0,0,0,.35);}
+    h1{font-size:20px; margin:0 0 16px;}
+    label{display:block; font-size:14px; margin:14px 0 6px; color:#cbd5e1}
+    input{width:100%; padding:12px 14px; border-radius:12px; border:1px solid #334155; background:#0b1220; color:#e5e7eb; outline:none}
+    input:focus{border-color:#22d3ee; box-shadow:0 0 0 3px rgba(34,211,238,.2)}
+    button{margin-top:18px; width:100%; padding:12px 16px; border:0; border-radius:12px; background:#06b6d4; color:#091016; font-weight:700; cursor:pointer}
+    button:disabled{opacity:.5; cursor:not-allowed}
+    .help{font-size:12px; color:#94a3b8; margin-top:6px}
+    .ok{color:#34d399}
+    .err{color:#f43f5e}
+    .muted{font-size:12px; color:#64748b; margin-top:16px}
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>บันทึกผู้ใช้ + UID เครื่อง ลง Firestore</h1>
+
+    <form id="form">
+      <label>ชื่อผู้ใช้</label>
+      <input id="name" type="text" placeholder="เช่น Kong Pop" required />
+
+      <label>รหัสผ่าน</label>
+      <input id="password" type="password" placeholder="อย่างน้อย 6 ตัวอักษร" minlength="6" required />
+      <div class="help">* ตัวอย่างนี้จะ <b>เก็บรหัสผ่านแบบตัวอักษรธรรมดา (plain text)</b> เพื่อเดโมเท่านั้น — แนะนำใช้ Firebase Authentication สำหรับงานจริง</div>
+
+      <label>UID เครื่อง</label>
+      <input id="uid" type="text" placeholder="เช่น sensor-61-abc123" required />
+
+      <button id="submitBtn" type="submit">บันทึกลง Firestore</button>
+      <div id="status" class="help"></div>
+    </form>
+
+    <p class="muted">จัดเก็บที่คอลเลกชัน <code>users</code> ฟิลด์: <code>displayName, uid, password, createdAt</code></p>
+  </div>
+
+  <!-- Firebase v10 (Modular SDK) -->
+  <script type="module">
+    // ใส่ config โปรเจกต์ของคุณ
+    const firebaseConfig = {
+        apiKey: "AIzaSyBf7uytzxLzTfo2LzYmOhBbXUXmeKILpzs",
+        authDomain: "sensor61realtime.firebaseapp.com",
+        databaseURL:
+          "https://sensor61realtime-default-rtdb.asia-southeast1.firebasedatabase.app",
+        projectId: "sensor61realtime",
+        storageBucket: "sensor61realtime.firebasestorage.app",
+        messagingSenderId: "29063353348",
+        appId: "1:29063353348:web:9fb1c341dcd6e773069151",
+      };
+
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import { getFirestore, collection, addDoc, serverTimestamp, query, where, getDocs } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+    const app = initializeApp(firebaseConfig);
+    const db = getFirestore(app);
+
+    const el = (id)=>document.getElementById(id);
+    const $form = el('form');
+    const $btn = el('submitBtn');
+    const $status = el('status');
+
+    function setStatus(msg, type=''){
+      $status.className = 'help ' + (type==='ok'?'ok':type==='err'?'err':'');
+      $status.textContent = msg || '';
+    }
+
+    $form.addEventListener('submit', async (e)=>{
+      e.preventDefault();
+      setStatus('กำลังบันทึก...');
+      $btn.disabled = true;
+
+      const displayName = el('name').value.trim();
+      const password = el('password').value;
+      const uid = el('uid').value.trim();
+
+      if (!displayName || !password || !uid){
+        setStatus('กรอกข้อมูลให้ครบทุกช่อง', 'err');
+        $btn.disabled = false;
+        return;
+      }
+
+      try{
+        // ตรวจ UID ซ้ำ
+        const q = query(collection(db, 'users'), where('uid', '==', uid));
+        const snap = await getDocs(q);
+        if (!snap.empty){
+          setStatus('UID นี้ถูกใช้แล้ว กรุณาใช้ค่าอื่น', 'err');
+          $btn.disabled = false;
+          return;
+        }
+
+        await addDoc(collection(db, 'users'), {
+          displayName,
+          uid,
+          password,        // เก็บแบบ plain text ตามที่ร้องขอ
+          createdAt: serverTimestamp(),
+        });
+
+        setStatus('บันทึกสำเร็จ! 🎉', 'ok');
+        $form.reset();
+      } catch(err){
+        console.error(err);
+        setStatus('บันทึกล้มเหลว: ' + (err?.message||err), 'err');
+      } finally {
+        $btn.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>
